@@ -1,5 +1,5 @@
 /**
- * Gallery View Layer - Date Grouping, Virtual Grid & Multi-Selection
+ * Gallery View Layer - Incremental Date Grouping, Virtual Grid & Multi-Selection
  */
 
 export class GalleryView {
@@ -22,6 +22,17 @@ export class GalleryView {
 
   setItems(items) {
     this.allItems = items || [];
+    this.applyFilters();
+  }
+
+  appendItems(newItems) {
+    if (!newItems || newItems.length === 0) return;
+    
+    // De-duplicate by ID
+    const existingIds = new Set(this.allItems.map((it) => it.id));
+    const uniqueNew = newItems.filter((it) => !existingIds.has(it.id));
+    
+    this.allItems.push(...uniqueNew);
     this.applyFilters();
   }
 
@@ -96,7 +107,7 @@ export class GalleryView {
       const grid = document.createElement('div');
       grid.className = 'media-grid';
 
-      groupItems.forEach((item, index) => {
+      groupItems.forEach((item) => {
         const card = this._createMediaCard(item);
         grid.appendChild(card);
       });

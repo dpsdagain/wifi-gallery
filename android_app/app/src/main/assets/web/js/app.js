@@ -1,5 +1,5 @@
 /**
- * Main Web Application Coordinator
+ * Main Web Application Coordinator with PIN Pairing & Infinite Scroll
  */
 
 import { GalleryAPI } from './api.js';
@@ -20,15 +20,52 @@ export class GalleryApp {
     });
 
     this.currentAlbum = 'all';
+    this.offset = 0;
+    this.limit = 50;
+    this.hasMore = true;
+    this.isLoadingPage = false;
+
+    this.pinModal = document.getElementById('pin-modal');
+    this.pinInput = document.getElementById('pin-input');
+    this.pinError = document.getElementById('pin-error-msg');
+    this.pinForm = document.getElementById('pin-form');
 
     this._bindUI();
+    this._setupInfiniteScroll();
     this.init();
   }
 
   async init() {
-    await this.loadDeviceInfo();
-    await this.loadAlbums();
-    await this.loadMedia('all');
+    // 1. Check if PIN passed in URL (e.g. from QR code scan ?pin=123456)
+    const urlParams = new URLSearchParams(window.location.search);
+    const pinFromUrl = urlParams.get('pin');
+    if (pinFromUrl) {
+      const loginRes = await this.api.loginWithPin(pinFromUrl);
+      if (loginRes.success) {
+        // Clean URL query
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
+
+    try {
+      await this.loadDeviceInfo();
+      await this.loadAlbums();
+      await this.loadMedia(this.currentAlbum, true);
+    } catch (err) {
+      if (err.message === 'UNAUTHORIZED' || !this.api.token) {
+        this.showPinModal();
+      }
+    }
+  }
+
+  showPinModal() {
+    this.pinModal.classList.remove('hidden');
+    this.pinInput.value = '';
+    this.pinInput.focus();
+  }
+
+  hidePinModal() {
+    this.pinModal.classList.add('hidden');
   }
 
   async loadDeviceInfo() {
@@ -56,30 +93,81 @@ export class GalleryApp {
       const allCountEl = document.getElementById('count-all');
       if (allCountEl) allCountEl.textContent = String(totalCount);
     } catch (err) {
+      if (err.message === 'UNAUTHORIZED') throw err;
       console.warn('Could not load album list', err);
     }
   }
 
-  async loadMedia(albumName = 'all') {
-    const spinner = document.getElementById('loading-spinner');
-    spinner.classList.remove('hidden');
+  async loadMedia(albumName = 'all', reset = false) {
+    if (this.isLoadingPage) return;
+    if (reset) {
+      this.offset = 0;
+      this.hasMore = true;
+      this.galleryView.clearSelection();
+      document.getElementById('loading-spinner').classList.remove('hidden');
+    }
 
+    if (!this.hasMore && !reset) return;
+
+    this.isLoadingPage = true;
     try {
-      const mediaList = await this.api.getMedia(albumName);
-      spinner.classList.add('hidden');
+      const res = await this.api.getMedia(albumName, this.limit, this.offset);
+      document.getElementById('loading-spinner').classList.add('hidden');
 
-      this.galleryView.setItems(mediaList);
-      document.getElementById('media-total-badge').textContent = `${mediaList.length} items`;
+      const items = res.items || [];
+      this.hasMore = res.hasMore !== undefined ? res.hasMore : false;
+      this.offset += items.length;
+
+      if (reset) {
+        this.galleryView.setItems(items);
+        document.getElementById('media-total-badge').textContent = `${res.total || items.length} items`;
+      } else {
+        this.galleryView.appendItems(items);
+      }
     } catch (err) {
-      spinner.innerHTML = `
-        <span style="font-size: 2.5rem;">⚠️</span>
-        <h3>Could not load gallery</h3>
-        <p>Make sure your phone server is running and on the same Wi-Fi.</p>
-      `;
+      document.getElementById('loading-spinner').classList.add('hidden');
+      if (err.message === 'UNAUTHORIZED') {
+        this.showPinModal();
+      }
+    } finally {
+      this.isLoadingPage = false;
     }
   }
 
+  _setupInfiniteScroll() {
+    const sentinel = document.getElementById('infinite-scroll-sentinel');
+    if (!sentinel) return;
+
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting && this.hasMore && !this.isLoadingPage) {
+        this.loadMedia(this.currentAlbum, false);
+      }
+    }, { rootMargin: '200px' });
+
+    observer.observe(sentinel);
+  }
+
   _bindUI() {
+    // PIN Submission
+    this.pinForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pin = this.pinInput.value.trim();
+      if (!pin) return;
+
+      this.pinError.classList.add('hidden');
+      const res = await this.api.loginWithPin(pin);
+
+      if (res.success) {
+        this.hidePinModal();
+        await this.loadDeviceInfo();
+        await this.loadAlbums();
+        await this.loadMedia(this.currentAlbum, true);
+      } else {
+        this.pinError.textContent = res.error || 'Incorrect PIN';
+        this.pinError.classList.remove('hidden');
+      }
+    });
+
     // Album list clicks
     const albumItems = document.querySelectorAll('.album-item');
     albumItems.forEach((item) => {
@@ -93,7 +181,7 @@ export class GalleryApp {
         const albumTitle = item.querySelector('.album-name').textContent;
         document.getElementById('current-album-title').textContent = albumTitle;
 
-        this.loadMedia(album);
+        this.loadMedia(album, true);
 
         // Close sidebar on mobile
         document.getElementById('sidebar').classList.remove('open');
@@ -118,7 +206,7 @@ export class GalleryApp {
 
     // Refresh button
     document.getElementById('btn-refresh').addEventListener('click', () => {
-      this.loadMedia(this.currentAlbum);
+      this.loadMedia(this.currentAlbum, true);
       this.loadAlbums();
     });
 

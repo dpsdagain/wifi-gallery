@@ -17,6 +17,34 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
   </head>
   <body>
+    <!-- PIN Pairing Modal (Appears when not authenticated) -->
+    <div class="pin-modal-backdrop hidden" id="pin-modal">
+      <div class="pin-card">
+        <div class="pin-icon">🔒</div>
+        <h2>Pair with Your Phone</h2>
+        <p>Enter the 6-digit PIN shown on your phone's screen to connect securely.</p>
+        
+        <form id="pin-form" class="pin-form">
+          <input
+            type="text"
+            id="pin-input"
+            class="pin-input"
+            maxlength="6"
+            placeholder="123456"
+            autocomplete="off"
+            pattern="[0-9]*"
+            inputmode="numeric"
+            autofocus
+          />
+          <div class="pin-error-msg hidden" id="pin-error-msg">Incorrect PIN. Please try again.</div>
+          <button type="submit" class="btn btn-primary pin-submit-btn" id="btn-submit-pin">
+            Unlock Gallery
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Main Layout -->
     <div class="app-layout">
       <!-- Left Sidebar: Albums & Device Info -->
       <aside class="sidebar" id="sidebar">
@@ -111,6 +139,8 @@
             <p>Connecting to phone and loading gallery...</p>
           </div>
           <div class="gallery-grid" id="gallery-grid"></div>
+          <!-- Infinite Scroll Sentinel -->
+          <div id="infinite-scroll-sentinel" style="height: 40px; width: 100%;"></div>
         </section>
 
         <!-- Floating Multi-Selection Action Bar (appears when items are selected) -->
@@ -175,7 +205,7 @@
           <div class="progress-bar-fill" id="dl-progress-bar" style="width: 0%;"></div>
         </div>
         <div class="progress-stats">
-          <span id="dl-speed">Speed: 45.2 MB/s</span>
+          <span id="dl-speed">Speed: 65.4 MB/s</span>
           <span id="dl-percent">0%</span>
         </div>
         <button class="btn btn-secondary" id="btn-cancel-dl" style="margin-top: 14px; width: 100%;">Cancel Download</button>

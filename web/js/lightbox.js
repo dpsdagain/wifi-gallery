@@ -19,6 +19,7 @@ export class Lightbox {
 
     this.items = [];
     this.currentIndex = -1;
+    this._keyListener = this._handleKeyDown.bind(this);
 
     this._bindEvents();
   }
@@ -38,19 +39,18 @@ export class Lightbox {
     document.getElementById('btn-lb-info').addEventListener('click', () => {
       this.infoDrawerEl.classList.toggle('hidden');
     });
+  }
 
-    // Keyboard Shortcuts (Left/Right Arrows, Escape)
-    document.addEventListener('keydown', (e) => {
-      if (this.modalEl.classList.contains('hidden')) return;
+  _handleKeyDown(e) {
+    if (this.modalEl.classList.contains('hidden')) return;
 
-      if (e.key === 'Escape') {
-        this.close();
-      } else if (e.key === 'ArrowLeft') {
-        this.prev();
-      } else if (e.key === 'ArrowRight') {
-        this.next();
-      }
-    });
+    if (e.key === 'Escape') {
+      this.close();
+    } else if (e.key === 'ArrowLeft') {
+      this.prev();
+    } else if (e.key === 'ArrowRight') {
+      this.next();
+    }
   }
 
   open(item, allItems = []) {
@@ -63,14 +63,21 @@ export class Lightbox {
 
     this.modalEl.classList.remove('hidden');
     this.infoDrawerEl.classList.add('hidden');
+    document.addEventListener('keydown', this._keyListener);
     this._renderCurrent();
   }
 
   close() {
     this.modalEl.classList.add('hidden');
+    document.removeEventListener('keydown', this._keyListener);
+    
+    // Release video and image buffers cleanly
     this.videoEl.pause();
-    this.videoEl.src = '';
+    this.videoEl.removeAttribute('src');
+    this.videoEl.load();
+    this.videoEl.style.display = 'none';
     this.imgEl.src = '';
+    this.imgEl.style.display = 'none';
   }
 
   prev() {

@@ -2,7 +2,6 @@ package com.wifigallery.server
 
 import android.content.ContentUris
 import android.content.Context
-import android.database.Cursor
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
@@ -18,7 +17,6 @@ import java.util.*
 class MediaStoreManager(private val context: Context) {
 
     private val dateFormat = SimpleDateFormat("MMMM d, yyyy", Locale.getDefault())
-    private val groupDateFormat = SimpleDateFormat("MMMM yyyy", Locale.getDefault())
 
     fun getAlbums(): String {
         val albumsMap = mutableMapOf<String, Int>()
@@ -51,29 +49,52 @@ class MediaStoreManager(private val context: Context) {
     }
 
     private fun queryBuckets(uri: Uri, projection: Array<String>, map: MutableMap<String, Int>) {
-        context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
-            val bucketColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
-            while (cursor.moveToNext()) {
-                val bucket = cursor.getString(bucketColumn) ?: "Other"
-                map[bucket] = (map[bucket] ?: 0) + 1
+        try {
+            context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                val bucketColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+                while (cursor.moveToNext()) {
+                    val bucket = cursor.getString(bucketColumn) ?: "Other"
+                    map[bucket] = (map[bucket] ?: 0) + 1
+                }
             }
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
-    fun getMediaList(albumFilter: String = "all"): String {
+    fun getMediaList(albumFilter: String = "all", limit: Int = 100, offset: Int = 0): String {
         val mediaList = mutableListOf<JSONObject>()
 
-        // Fetch Images
-        fetchFromUri(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image", albumFilter, mediaList)
-        // Fetch Videos
+        // Fetch Images & Videos
+        if (albumFilter != "Videos") {
+            fetchFromUri(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image", albumFilter, mediaList)
+        }
         fetchFromUri(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video", albumFilter, mediaList)
 
         // Sort descending by date
         mediaList.sortByDescending { it.optLong("dateTimestamp", 0L) }
 
+        val totalCount = mediaList.size
+        val safeOffset = offset.coerceAtLeast(0)
+        val safeLimit = limit.coerceIn(1, 500)
+
+        val pagedList = if (safeOffset < totalCount) {
+            mediaList.subList(safeOffset, (safeOffset + safeLimit).coerceAtMost(totalCount))
+        } else {
+            emptyList()
+        }
+
         val jsonArray = JSONArray()
-        mediaList.forEach { jsonArray.put(it) }
-        return jsonArray.toString()
+        pagedList.forEach { jsonArray.put(it) }
+
+        val response = JSONObject()
+        response.put("items", jsonArray)
+        response.put("total", totalCount)
+        response.put("offset", safeOffset)
+        response.put("limit", safeLimit)
+        response.put("hasMore", (safeOffset + pagedList.size) < totalCount)
+
+        return response.toString()
     }
 
     private fun fetchFromUri(
@@ -100,46 +121,71 @@ class MediaStoreManager(private val context: Context) {
         val selectionArgs = if (selection != null) arrayOf(albumFilter) else null
         val sortOrder = "${MediaStore.MediaColumns.DATE_ADDED} DESC"
 
-        context.contentResolver.query(uri, projection, selection, selectionArgs, sortOrder)?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-            val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-            val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
-            val dateCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
-            val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
-            val wCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.WIDTH)
-            val hCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.HEIGHT)
-            val bucketCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+        try {
+            context.contentResolver.query(uri, projection, selection, selectionArgs, sortOrder)?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+                val dateCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
+                val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
+                val wCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.WIDTH)
+                val hCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.HEIGHT)
+                val bucketCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
 
-            while (cursor.moveToNext()) {
-                val id = cursor.getLong(idCol)
-                val name = cursor.getString(nameCol) ?: "Media_$id"
-                val sizeBytes = cursor.getLong(sizeCol)
-                val dateSec = cursor.getLong(dateCol)
-                val mime = cursor.getString(mimeCol) ?: "application/octet-stream"
-                val width = cursor.getInt(wCol)
-                val height = cursor.getInt(hCol)
-                val bucket = cursor.getString(bucketCol) ?: "Default"
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idCol)
+                    val name = cursor.getString(nameCol) ?: "Media_$id"
+                    val sizeBytes = cursor.getLong(sizeCol)
+                    val dateSec = cursor.getLong(dateCol)
+                    val mime = cursor.getString(mimeCol) ?: if (type == "video") "video/mp4" else "image/jpeg"
+                    val width = cursor.getInt(wCol)
+                    val height = cursor.getInt(hCol)
+                    val bucket = cursor.getString(bucketCol) ?: "Default"
 
-                val date = Date(dateSec * 1000)
-                val dateFormatted = dateFormat.format(date)
-                val groupTitle = formatGroupTitle(date)
+                    val date = Date(dateSec * 1000)
+                    val dateFormatted = dateFormat.format(date)
+                    val groupTitle = formatGroupTitle(date)
 
-                val item = JSONObject()
-                item.put("id", "$type-$id")
-                item.put("rawId", id)
-                item.put("filename", name)
-                item.put("type", type)
-                item.put("mimeType", mime)
-                item.put("sizeBytes", sizeBytes)
-                item.put("sizeFormatted", formatBytes(sizeBytes))
-                item.put("dimensions", if (width > 0 && height > 0) "${width}x${height}" else "")
-                item.put("dateFormatted", dateFormatted)
-                item.put("dateGroupTitle", groupTitle)
-                item.put("dateTimestamp", dateSec)
-                item.put("album", bucket)
+                    val item = JSONObject()
+                    item.put("id", "$type-$id")
+                    item.put("rawId", id)
+                    item.put("filename", name)
+                    item.put("type", type)
+                    item.put("mimeType", mime)
+                    item.put("sizeBytes", sizeBytes)
+                    item.put("sizeFormatted", formatBytes(sizeBytes))
+                    item.put("dimensions", if (width > 0 && height > 0) "${width}x${height}" else "")
+                    item.put("dateFormatted", dateFormatted)
+                    item.put("dateGroupTitle", groupTitle)
+                    item.put("dateTimestamp", dateSec)
+                    item.put("album", bucket)
 
-                outputList.add(item)
+                    outputList.add(item)
+                }
             }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    fun getMediaSize(mediaIdStr: String): Long {
+        val parts = mediaIdStr.split("-")
+        if (parts.size < 2) return -1L
+        val type = parts[0]
+        val id = parts[1].toLongOrNull() ?: return -1L
+
+        val contentUri = if (type == "video") {
+            ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+        } else {
+            ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+        }
+
+        return try {
+            context.contentResolver.openAssetFileDescriptor(contentUri, "r")?.use { afd ->
+                afd.length
+            } ?: -1L
+        } catch (e: Exception) {
+            -1L
         }
     }
 
