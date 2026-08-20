@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="32dp"
+    android:background="#F8FAFC">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="📱 Wi-Fi Gallery Server"
+        android:textSize="24sp"
+        android:textStyle="bold"
+        android:textColor="#0F172A"
+        android:layout_marginBottom="24dp" />
+
+    <TextView
+        android:id="@+id/tv_status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="⚪ Server Offline"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:textColor="#64748B"
+        android:layout_marginBottom="12dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Open this URL in your laptop browser:"
+        android:textSize="14sp"
+        android:textColor="#64748B"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
+        android:id="@+id/tv_url"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="http://192.168.x.x:8080"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:textColor="#2563EB"
+        android:padding="12dp"
+        android:background="#E2E8F0"
+        android:layout_marginBottom="32dp" />
+
+    <Button
+        android:id="@+id/btn_toggle"
+        android:layout_width="220dp"
+        android:layout_height="56dp"
+        android:text="Start Server"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:backgroundTint="#2563EB"
+        android:textColor="#FFFFFF" />
+
+</LinearLayout>

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Phone Gallery Viewer</title>
+    <meta name="description" content="Browse and download photos and videos from your Android phone directly on your laptop over Wi-Fi." />
+    
+    <!-- CSS Stylesheets -->
+    <link rel="stylesheet" href="css/main.css" />
+    <link rel="stylesheet" href="css/gallery.css" />
+    <link rel="stylesheet" href="css/lightbox.css" />
+    <link rel="stylesheet" href="css/downloader.css" />
+    
+    <!-- JSZip for client-side multi-file ZIP downloads -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+  </head>
+  <body>
+    <div class="app-layout">
+      <!-- Left Sidebar: Albums & Device Info -->
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+          <div class="device-badge">
+            <span class="device-icon">📱</span>
+            <div class="device-info">
+              <h2 class="device-name" id="device-model">My Phone</h2>
+              <span class="connection-status" id="connection-status">
+                <span class="status-dot"></span> Connected via Wi-Fi
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <nav class="albums-nav" aria-label="Media Albums">
+          <div class="nav-section-title">Albums</div>
+          <ul class="album-list" id="album-list">
+            <li class="album-item active" data-album="all">
+              <span class="album-icon">🖼️</span>
+              <span class="album-name">All Photos & Videos</span>
+              <span class="album-count" id="count-all">0</span>
+            </li>
+            <li class="album-item" data-album="Camera">
+              <span class="album-icon">📷</span>
+              <span class="album-name">Camera (DCIM)</span>
+              <span class="album-count" id="count-camera">0</span>
+            </li>
+            <li class="album-item" data-album="WhatsApp">
+              <span class="album-icon">💬</span>
+              <span class="album-name">WhatsApp Media</span>
+              <span class="album-count" id="count-whatsapp">0</span>
+            </li>
+            <li class="album-item" data-album="Screenshots">
+              <span class="album-icon">📱</span>
+              <span class="album-name">Screenshots</span>
+              <span class="album-count" id="count-screenshots">0</span>
+            </li>
+            <li class="album-item" data-album="Videos">
+              <span class="album-icon">🎬</span>
+              <span class="album-name">Videos Only</span>
+              <span class="album-count" id="count-videos">0</span>
+            </li>
+            <li class="album-item" data-album="Download">
+              <span class="album-icon">📥</span>
+              <span class="album-name">Downloads</span>
+              <span class="album-count" id="count-download">0</span>
+            </li>
+          </ul>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="storage-info" id="storage-info">
+            <div class="storage-label-row">
+              <span>Phone Storage</span>
+              <span id="storage-text">Loading...</span>
+            </div>
+            <div class="progress-bar-bg">
+              <div class="progress-bar-fill" id="storage-bar" style="width: 0%;"></div>
+            </div>
+          </div>
+          <button class="theme-toggle-btn" id="btn-theme-toggle" title="Toggle Light/Dark Theme">
+            <span class="theme-icon">🌙</span> Dark Mode
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Content Area -->
+      <main class="main-content">
+        <!-- Top App Bar -->
+        <header class="top-bar">
+          <div class="top-left">
+            <button class="mobile-menu-btn" id="btn-toggle-sidebar" aria-label="Toggle Sidebar">☰</button>
+            <h1 class="current-album-title" id="current-album-title">All Photos & Videos</h1>
+            <span class="media-total-badge" id="media-total-badge">0 items</span>
+          </div>
+
+          <div class="top-right">
+            <div class="search-box">
+              <span class="search-icon">🔍</span>
+              <input type="text" id="search-input" placeholder="Search by date or filename..." />
+            </div>
+            <button class="btn btn-secondary" id="btn-select-all" title="Select All Items">Select All</button>
+            <button class="btn btn-secondary" id="btn-refresh" title="Refresh Gallery">🔄 Refresh</button>
+          </div>
+        </header>
+
+        <!-- Gallery Grid (Grouped by Dates) -->
+        <section class="gallery-container" id="gallery-container">
+          <div class="loading-spinner-box" id="loading-spinner">
+            <div class="spinner"></div>
+            <p>Connecting to phone and loading gallery...</p>
+          </div>
+          <div class="gallery-grid" id="gallery-grid"></div>
+        </section>
+
+        <!-- Floating Multi-Selection Action Bar (appears when items are selected) -->
+        <div class="selection-bar hidden" id="selection-bar">
+          <div class="selection-info">
+            <span class="selection-count" id="selection-count">0 items selected</span>
+            <span class="selection-size" id="selection-size">(0 MB)</span>
+          </div>
+          <div class="selection-actions">
+            <button class="btn btn-secondary" id="btn-clear-selection">Cancel</button>
+            <button class="btn btn-primary" id="btn-download-selected">
+              ⬇️ Download Selected (<span id="btn-dl-count">0</span>)
+            </button>
+            <button class="btn btn-accent" id="btn-download-zip">
+              📦 Download as ZIP
+            </button>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- Full-Screen Lightbox Modal -->
+    <div class="lightbox-modal hidden" id="lightbox-modal" role="dialog" aria-modal="true">
+      <div class="lightbox-backdrop" id="lightbox-backdrop"></div>
+      
+      <!-- Top Action Bar -->
+      <div class="lightbox-topbar">
+        <div class="lightbox-title-box">
+          <span class="lightbox-filename" id="lb-filename">IMG_20260820.jpg</span>
+          <span class="lightbox-meta" id="lb-meta">August 20, 2026 • 4.2 MB • 4000x3000</span>
+        </div>
+        <div class="lightbox-actions">
+          <button class="lb-btn" id="btn-lb-download" title="Download to Laptop">⬇️ Download</button>
+          <button class="lb-btn" id="btn-lb-info" title="File Details">ℹ️ Details</button>
+          <button class="lb-btn" id="btn-lb-close" title="Close (Escape)">&times;</button>
+        </div>
+      </div>
+
+      <!-- Navigation Arrows -->
+      <button class="lb-nav-btn lb-prev" id="btn-lb-prev" aria-label="Previous Media">&#10094;</button>
+      <button class="lb-nav-btn lb-next" id="btn-lb-next" aria-label="Next Media">&#10095;</button>
+
+      <!-- Media Display Area -->
+      <div class="lightbox-content-box" id="lightbox-content-box">
+        <img id="lightbox-img" class="lightbox-img" src="" alt="Full preview" />
+        <video id="lightbox-video" class="lightbox-video" controls autoplay playsinline style="display:none;"></video>
+      </div>
+
+      <!-- Slide-out Info Drawer -->
+      <div class="lightbox-info-drawer hidden" id="lightbox-info-drawer">
+        <h3>Media Information</h3>
+        <ul class="info-list" id="lb-info-list"></ul>
+      </div>
+    </div>
+
+    <!-- Download Progress Modal -->
+    <div class="progress-modal hidden" id="progress-modal">
+      <div class="progress-card">
+        <h3 id="progress-title">Preparing Download...</h3>
+        <p id="progress-subtitle">Fetching files from phone over Wi-Fi</p>
+        <div class="progress-bar-bg" style="height: 10px; margin: 16px 0;">
+          <div class="progress-bar-fill" id="dl-progress-bar" style="width: 0%;"></div>
+        </div>
+        <div class="progress-stats">
+          <span id="dl-speed">Speed: 45.2 MB/s</span>
+          <span id="dl-percent">0%</span>
+        </div>
+        <button class="btn btn-secondary" id="btn-cancel-dl" style="margin-top: 14px; width: 100%;">Cancel Download</button>
+      </div>
+    </div>
+
+    <!-- Application Script -->
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>
